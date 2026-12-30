@@ -1,0 +1,171 @@
+// Node.js bindings for Blood's `image` package. The JavaScript API in
+// `index.js` wraps these exports: it validates arguments and turns options
+// into the plain values used here.
+//
+// Every function that returns bytes ends them with one status byte, so a
+// failure travels as data instead of as a generic exception:
+//
+//   success:  <payload> 0
+//   failure:  <code>            1 malformed, 2 unsupported
+//             <w:u32le> <h:u32le> 3    pixel limit, with the refused size
+//
+// A raster payload is RGBA pixels followed by `<w:u32le> <h:u32le>`.
+namespace image_blood
+
+fn push_u32(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xffu32).to_u8())
+    out.push(((v >> 8u32) & 0xffu32).to_u8())
+    out.push(((v >> 16u32) & 0xffu32).to_u8())
+    out.push(((v >> 24u32) & 0xffu32).to_u8())
+}
+
+fn failed(e: image.Error) -> napi.Buffer {
+    let out = Vec.new<u8>()
+    match e {
+        image.Error.Malformed => out.push(1u8),
+        image.Error.Unsupported => out.push(2u8),
+        image.Error.PixelLimit { w, h } => {
+            push_u32(mut out, w)
+            push_u32(mut out, h)
+            out.push(3u8)
+        },
+    }
+    napi.Buffer.from_vec(move out)
+}
+
+fn done(move bytes: Vec<u8>) -> napi.Buffer {
+    bytes.push(0u8)
+    napi.Buffer.from_vec(move bytes)
+}
+
+fn raster(move img: image.Image) -> napi.Buffer {
+    let w = img.w
+    let h = img.h
+    let out = img.pixels
+    push_u32(mut out, w)
+    push_u32(mut out, h)
+    done(move out)
+}
+
+fn caps_of(max_pixels: u32) -> image.Caps {
+    image.Caps { max_pixels: max_pixels.to_u64(), max_chunks: image.DEFAULT_MAX_CHUNKS }
+}
+
+fn format_name(f: image.Format) -> str {
+    match f {
+        image.Format.Png => "png",
+        image.Format.Jpeg => "jpeg",
+        image.Format.Gif => "gif",
+        image.Format.Webp => "webp",
+        image.Format.Bmp => "bmp",
+        image.Format.Qoi => "qoi",
+        image.Format.Ppm => "ppm",
+    }
+}
+
+/// What the header of an encoded image says. `status` is 0 or a failure code.
+@derive(napi.Object)
+pub struct Info { pub status: u32, pub format: str, pub width: u32, pub height: u32, pub channels: u32, pub has_alpha: bool, pub limit_width: u32, pub limit_height: u32 }
+
+fn info_failed(e: image.Error) -> Info {
+    match e {
+        image.Error.Malformed => Info { status: 1u32, format: "", width: 0u32, height: 0u32, channels: 0u32, has_alpha: false, limit_width: 0u32, limit_height: 0u32 },
+        image.Error.Unsupported => Info { status: 2u32, format: "", width: 0u32, height: 0u32, channels: 0u32, has_alpha: false, limit_width: 0u32, limit_height: 0u32 },
+        image.Error.PixelLimit { w, h } => Info { status: 3u32, format: "", width: 0u32, height: 0u32, channels: 0u32, has_alpha: false, limit_width: w, limit_height: h },
+    }
+}
+
+/// Reads the header of an encoded image without decoding the pixels.
+@derive(napi.Export)
+pub fn probe(input: napi.Buffer, max_pixels: u32) -> Info {
+    try {
+        let header = image.inspect(input.data.view_of(), caps_of(max_pixels))?
+        Info { status: 0u32, format: format_name(header.format), width: header.w, height: header.h, channels: header.channels.to_u32(), has_alpha: header.has_alpha, limit_width: 0u32, limit_height: 0u32 }
+    } catch { e => info_failed(e) }
+}
+
+/// Decodes an encoded image to RGBA pixels.
+@derive(napi.Export)
+pub fn decode(input: napi.Buffer, max_pixels: u32) -> napi.Buffer {
+    try { raster(image.decode(input.data.view_of(), caps_of(max_pixels))?) } catch { e => failed(e) }
+}
+
+fn filter_of(name: str) -> image.Filter {
+    if name == "nearest" { image.Filter.Nearest }
+    else if name == "box" { image.Filter.Box }
+    else if name == "bilinear" { image.Filter.Bilinear }
+    else if name == "hamming" { image.Filter.Hamming }
+    else if name == "bicubic" { image.Filter.Bicubic }
+    else if name == "mks2013" { image.Filter.Mks2013 }
+    else if name == "mks2021" { image.Filter.Mks2021 }
+    else { image.Filter.Lanczos }
+}
+
+fn scaled(source: image.Image, w: u32, h: u32, filter: str, max_pixels: u32) -> image.Image fails { image.Error } {
+    // "lanczos3" keeps full precision through both passes; the named filters
+    // round like Pillow does.
+    if filter == "lanczos3" { return image.resize_with_cap(source, w, h, max_pixels.to_u64())? }
+    let _ = image.pixel_bytes(w, h, max_pixels.to_u64())?
+    image.resample(source, w, h, filter_of(filter))?
+}
+
+/// Resizes RGBA pixels to exactly `out_width` x `out_height`.
+@derive(napi.Export)
+pub fn resize(width: u32, height: u32, move data: napi.Buffer, out_width: u32, out_height: u32, filter: str, max_pixels: u32) -> napi.Buffer {
+    let source = image.Image { w: width, h: height, pixels: data.into_vec() }
+    try { raster(scaled(source, out_width, out_height, filter, max_pixels)?) } catch { e => failed(e) }
+}
+
+fn encoded(move source: image.Image, format: str, quality: u32, subsample: bool, background: i64) -> Vec<u8> fails { image.Error } {
+    if background >= 0i64 {
+        let flat = image.flatten_rgba(source, background.to_u32())?
+        return encoded(move flat, format, quality, subsample, -1i64)?
+    }
+    if format == "png" { return image.png_encode(source)? }
+    if format == "jpeg" {
+        if subsample { return image.jpeg_encode_420(source, quality)? }
+        return image.jpeg_encode(source, quality)?
+    }
+    if format == "webp" { return image.webp_encode(source)? }
+    if format == "gif" { return image.gif_encode(source)? }
+    if format == "bmp" { return image.bmp_encode(source)? }
+    if format == "qoi" { return image.qoi_encode(source)? }
+    if format == "ppm" { return image.ppm_encode(source)? }
+    fail image.Error.Unsupported
+}
+
+/// Encodes RGBA pixels. A `background` of 0xRRGGBB composites the image onto
+/// that color first; a negative one leaves the pixels alone.
+@derive(napi.Export)
+pub fn encode(width: u32, height: u32, move data: napi.Buffer, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer {
+    let source = image.Image { w: width, h: height, pixels: data.into_vec() }
+    try { done(encoded(move source, format, quality, subsample, background)?) } catch { e => failed(e) }
+}
+
+fn fitted(have: u32, other_have: u32, other_want: u32) -> u32 {
+    // Rounds to nearest, and never to zero.
+    let n = (have.to_u64() * other_want.to_u64() * 2u64 + other_have.to_u64()) / (other_have.to_u64() * 2u64)
+    if n == 0u64 { 1u32 } else if n > 0xffff_ffffu64 { 0xffff_ffffu32 } else { n.to_u32() }
+}
+
+fn converted(input: napi.Buffer, max_pixels: u32, out_width: u32, out_height: u32, filter: str, format: str, quality: u32, subsample: bool, background: i64) -> Vec<u8> fails { image.Error } {
+    let source = image.decode(input.data.view_of(), caps_of(max_pixels))?
+    if out_width == 0u32 && out_height == 0u32 {
+        return encoded(move source, format, quality, subsample, background)?
+    }
+    let w = if out_width != 0u32 { out_width } else { fitted(source.w, source.h, out_height) }
+    let h = if out_height != 0u32 { out_height } else { fitted(source.h, source.w, out_width) }
+    let small = scaled(source, w, h, filter, max_pixels)?
+    encoded(move small, format, quality, subsample, background)?
+}
+
+/// Decodes, optionally resizes, and encodes in one call. A zero `out_width`
+/// or `out_height` is derived from the other, keeping the aspect ratio; two
+/// zeros keep the size.
+@derive(napi.Export)
+pub fn convert(input: napi.Buffer, max_pixels: u32, out_width: u32, out_height: u32, filter: str, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer {
+    try { done(converted(input, max_pixels, out_width, out_height, filter, format, quality, subsample, background)?) } catch { e => failed(e) }
+}
+
+@export("node_api_module_get_api_version_v1")
+pub fn api_version() -> i32 { 8 }
