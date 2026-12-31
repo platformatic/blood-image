@@ -1,6 +1,6 @@
 {
   "name": "blood-image",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Decode, resize and encode PNG, JPEG, WebP, GIF, BMP, QOI and PPM images in Node.js, powered by Blood's image package",
   "license": "MIT",
   "repository": {
