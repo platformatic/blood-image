@@ -60,6 +60,8 @@ fn format_name(f: image.Format) -> str {
         image.Format.Bmp => "bmp",
         image.Format.Qoi => "qoi",
         image.Format.Ppm => "ppm",
+        image.Format.Tga => "tga",
+        image.Format.Tiff => "tiff",
     }
 }
 
