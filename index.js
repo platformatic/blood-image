@@ -93,41 +93,32 @@ function imageOf (image) {
   return { width, height, data }
 }
 
-function fail (code, what, limitWidth, limitHeight) {
-  if (code === 1) throw new ImageError('ERR_IMAGE_MALFORMED', `${what}: the image data is malformed or not a known format`)
-  if (code === 3) {
-    throw new ImageError(
-      'ERR_IMAGE_PIXEL_LIMIT',
-      `${what}: ${limitWidth} x ${limitHeight} pixels is over the limit`,
-      { width: limitWidth, height: limitHeight }
-    )
+// Native failures carry a code and a message; see src/lib.blood.
+function failed (err, what) {
+  if (typeof err.code !== 'string' || !err.code.startsWith('ERR_IMAGE_')) return err
+  const size = err.code === 'ERR_IMAGE_PIXEL_LIMIT' ? /^(\d+) x (\d+) /.exec(err.message) : null
+  return new ImageError(
+    err.code,
+    `${what}: ${err.message}`,
+    size ? { width: Number(size[1]), height: Number(size[2]) } : undefined
+  )
+}
+
+// Runs a native call, synchronous or not, and turns its failure into an ImageError.
+function run (what, call, finish) {
+  let result
+  try {
+    result = call()
+  } catch (err) {
+    throw failed(err, what)
   }
-  throw new ImageError('ERR_IMAGE_UNSUPPORTED', `${what}: the image or the requested output is not supported`)
+  if (!(result instanceof Promise)) return finish(result)
+  return result.then(finish, (err) => { throw failed(err, what) })
 }
 
-// Native results end with a status byte; see src/lib.blood.
-function payloadOf (result, what) {
-  const end = result.length - 1
-  const code = result[end]
-  if (code === 0) return result.subarray(0, end)
-  if (code === 3 && result.length === 9) fail(3, what, result.readUInt32LE(0), result.readUInt32LE(4))
-  fail(code, what)
-}
+const same = (value) => value
 
-function rasterOf (result, what) {
-  const payload = payloadOf(result, what)
-  const end = payload.length - 8
-  return {
-    width: payload.readUInt32LE(end),
-    height: payload.readUInt32LE(end + 4),
-    data: payload.subarray(0, end)
-  }
-}
-
-function probe (input, options) {
-  bytesOf('input', input)
-  const info = binding.probe(input, maxPixelsOf(objectOf(options)))
-  if (info.status !== 0) fail(info.status, 'probe', info.limit_width, info.limit_height)
+function infoOf (info) {
   return {
     format: info.format,
     width: info.width,
@@ -137,15 +128,22 @@ function probe (input, options) {
   }
 }
 
-function decode (input, options) {
+function probeWith (native, input, options) {
   bytesOf('input', input)
-  return rasterOf(binding.decode(input, maxPixelsOf(objectOf(options))), 'decode')
+  const maxPixels = maxPixelsOf(objectOf(options))
+  return run('probe', () => native(input, maxPixels), infoOf)
 }
 
-function encode (image, options) {
+function decodeWith (native, input, options) {
+  bytesOf('input', input)
+  const maxPixels = maxPixelsOf(objectOf(options))
+  return run('decode', () => native(input, maxPixels), same)
+}
+
+function encodeWith (native, image, options) {
   const { width, height, data } = imageOf(image)
   const { format, quality, subsample, background } = encodeOptions(objectOf(options))
-  return payloadOf(binding.encode(width, height, data, format, quality, subsample, background), 'encode')
+  return run('encode', () => native(width, height, data, format, quality, subsample, background), same)
 }
 
 // The missing side of a resize, keeping the aspect ratio.
@@ -153,7 +151,7 @@ function fitted (have, otherHave, otherWant) {
   return Math.min(0xffffffff, Math.max(1, Math.round(have * otherWant / otherHave)))
 }
 
-function resize (image, options) {
+function resizeWith (native, image, options) {
   const source = imageOf(image)
   options = objectOf(options)
   let width = sizeOf('width', options.width)
@@ -163,26 +161,46 @@ function resize (image, options) {
   const maxPixels = maxPixelsOf(options)
   if (width === 0) width = fitted(source.width, source.height, height)
   if (height === 0) height = fitted(source.height, source.width, width)
-  return rasterOf(binding.resize(source.width, source.height, source.data, width, height, filter, maxPixels), 'resize')
+  return run('resize', () => native(source.width, source.height, source.data, width, height, filter, maxPixels), same)
 }
 
-function convert (input, options) {
+function convertWith (native, input, options) {
   bytesOf('input', input)
   options = objectOf(options)
   const { format, quality, subsample, background } = encodeOptions(options)
-  const result = binding.convert(
-    input,
-    maxPixelsOf(options),
-    sizeOf('width', options.width),
-    sizeOf('height', options.height),
-    oneOf('filter', options.filter, FILTERS, 'lanczos3'),
-    format,
-    quality,
-    subsample,
-    background
-  )
-  return payloadOf(result, 'convert')
+  const maxPixels = maxPixelsOf(options)
+  const width = sizeOf('width', options.width)
+  const height = sizeOf('height', options.height)
+  const filter = oneOf('filter', options.filter, FILTERS, 'lanczos3')
+  return run('convert', () => native(input, maxPixels, width, height, filter, format, quality, subsample, background), same)
 }
 
-module.exports = { probe, decode, encode, resize, convert, ImageError, formats: FORMATS, filters: FILTERS }
+const probe = (input, options) => probeWith(binding.probe, input, options)
+const decode = (input, options) => decodeWith(binding.decode, input, options)
+const encode = (image, options) => encodeWith(binding.encode, image, options)
+const resize = (image, options) => resizeWith(binding.resize, image, options)
+const convert = (input, options) => convertWith(binding.convert, input, options)
+
+// The asynchronous forms reject where the synchronous ones throw, bad arguments included.
+const probeAsync = async (input, options) => probeWith(binding.probe_async, input, options)
+const decodeAsync = async (input, options) => decodeWith(binding.decode_async, input, options)
+const encodeAsync = async (image, options) => encodeWith(binding.encode_async, image, options)
+const resizeAsync = async (image, options) => resizeWith(binding.resize_async, image, options)
+const convertAsync = async (input, options) => convertWith(binding.convert_async, input, options)
+
+module.exports = {
+  probe,
+  decode,
+  encode,
+  resize,
+  convert,
+  probeAsync,
+  decodeAsync,
+  encodeAsync,
+  resizeAsync,
+  convertAsync,
+  ImageError,
+  formats: FORMATS,
+  filters: FILTERS
+}
 module.exports.default = module.exports

@@ -3,7 +3,11 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 
-const { probe, decode, encode, resize, convert, ImageError, formats, filters } = require('..')
+const {
+  probe, decode, encode, resize, convert,
+  probeAsync, decodeAsync, encodeAsync, resizeAsync, convertAsync,
+  ImageError, formats, filters
+} = require('..')
 
 // A gradient with a few flat areas, opaque unless `alpha` is set.
 function gradient (width, height, alpha = false) {
@@ -223,4 +227,67 @@ test('arguments are validated', () => {
   type(() => resize(image, { width: 1.5 }), /width must be an integer/)
   type(() => resize(image, { width: 2, filter: 'cubic' }), /filter must be one of/)
   type(() => convert(Buffer.alloc(1), { height: -1 }), /height must be an integer/)
+})
+
+test('the asynchronous functions give the same results as the synchronous ones', async () => {
+  const image = gradient(64, 48, true)
+  const png = encode(image)
+  assert.deepEqual(await encodeAsync(image), png)
+  assert.deepEqual(await probeAsync(png), probe(png))
+  assert.deepEqual(await decodeAsync(png), decode(png))
+  assert.deepEqual(await resizeAsync(image, { width: 16 }), resize(image, { width: 16 }))
+  const options = { width: 20, format: 'jpeg', quality: 70, background: '#ffffff' }
+  assert.deepEqual(await convertAsync(png, options), convert(png, options))
+})
+
+test('asynchronous calls return before the work is done and can overlap', async () => {
+  const image = gradient(200, 150)
+  const png = encode(image)
+  let ticks = 0
+  const pending = Promise.all(Array.from({ length: 32 }, (_, i) => convertAsync(png, { width: 20 + i, format: 'jpeg' })))
+  assert.ok(pending instanceof Promise)
+  setImmediate(() => ticks++)
+  const results = await pending
+  assert.equal(ticks, 1)
+  results.forEach((bytes, i) => assert.equal(probe(bytes).width, 20 + i))
+})
+
+test('an asynchronous call works on a copy of the pixels', async () => {
+  const image = gradient(32, 32)
+  const expected = encode(image)
+  const pending = encodeAsync(image)
+  image.data.fill(0)
+  assert.deepEqual(await pending, expected)
+})
+
+test('the asynchronous functions reject where the synchronous ones throw', async () => {
+  const png = encode(gradient(100, 50))
+  await assert.rejects(decodeAsync(png.subarray(0, 20)), (err) => {
+    assert.ok(err instanceof ImageError)
+    assert.equal(err.code, 'ERR_IMAGE_MALFORMED')
+    assert.match(err.message, /^decode: /)
+    return true
+  })
+  await assert.rejects(encodeAsync(gradient(64, 64), { format: 'gif' }), { name: 'ImageError', code: 'ERR_IMAGE_UNSUPPORTED' })
+  await assert.rejects(probeAsync(png, { maxPixels: 10 }), { name: 'ImageError', code: 'ERR_IMAGE_PIXEL_LIMIT', width: 100, height: 50 })
+  await assert.rejects(resizeAsync(gradient(10, 10), { width: 8000, height: 8000 }), { code: 'ERR_IMAGE_PIXEL_LIMIT', width: 8000, height: 8000 })
+  await assert.rejects(convertAsync(png, { width: 1000, maxPixels: 100000 }), { code: 'ERR_IMAGE_PIXEL_LIMIT' })
+  // Bad arguments reject too, instead of throwing from the call.
+  await assert.rejects(decodeAsync('nope'), { name: 'TypeError', message: 'input must be a Buffer, a TypedArray or an ArrayBuffer' })
+  await assert.rejects(resizeAsync(gradient(2, 2)), { name: 'TypeError', message: 'width or height is required' })
+})
+
+test('errors keep their message and the refused size', () => {
+  const png = encode(gradient(100, 50))
+  assert.throws(() => decode(png, { maxPixels: 10 }), {
+    name: 'ImageError',
+    code: 'ERR_IMAGE_PIXEL_LIMIT',
+    message: 'decode: 100 x 50 pixels is over the limit',
+    width: 100,
+    height: 50
+  })
+  assert.throws(() => decode(Buffer.from('not an image')), (err) => {
+    assert.match(err.message, /^decode: the image (data is malformed or not a known format|or the requested output is not supported)$/)
+    return true
+  })
 })

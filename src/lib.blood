@@ -2,49 +2,36 @@
 // `index.js` wraps these exports: it validates arguments and turns options
 // into the plain values used here.
 //
-// Every function that returns bytes ends them with one status byte, so a
-// failure travels as data instead of as a generic exception:
-//
-//   success:  <payload> 0
-//   failure:  <code>            1 malformed, 2 unsupported
-//             <w:u32le> <h:u32le> 3    pixel limit, with the refused size
-//
-// A raster payload is RGBA pixels followed by `<w:u32le> <h:u32le>`.
+// Every export has an `_async` twin that runs on the libuv thread pool and
+// returns a promise. A failure reaches JavaScript as an error whose `code`
+// names the `ImageError` variant.
 namespace blood_image
 
-fn push_u32(mut out: Vec<u8>, v: u32) {
-    out.push((v & 0xffu32).to_u8())
-    out.push(((v >> 8u32) & 0xffu32).to_u8())
-    out.push(((v >> 16u32) & 0xffu32).to_u8())
-    out.push(((v >> 24u32) & 0xffu32).to_u8())
+/// Why an image could not be read, written or resized. The codes are
+/// `ERR_IMAGE_MALFORMED`, `ERR_IMAGE_UNSUPPORTED` and `ERR_IMAGE_PIXEL_LIMIT`.
+pub enum ImageError {
+    /// the image data is malformed or not a known format
+    Malformed,
+    /// the image or the requested output is not supported
+    Unsupported,
+    /// The message starts with the refused size, as `<width> x <height>`.
+    PixelLimit { pub message: str },
 }
 
-fn failed(e: image.Error) -> napi.Buffer {
-    let out = Vec.new<u8>()
+fn refused(e: image.Error) -> ImageError {
     match e {
-        image.Error.Malformed => out.push(1u8),
-        image.Error.Unsupported => out.push(2u8),
-        image.Error.PixelLimit { w, h } => {
-            push_u32(mut out, w)
-            push_u32(mut out, h)
-            out.push(3u8)
-        },
+        image.Error.Malformed => ImageError.Malformed,
+        image.Error.Unsupported => ImageError.Unsupported,
+        image.Error.PixelLimit { w, h } => ImageError.PixelLimit { message: "${w} x ${h} pixels is over the limit" },
     }
-    napi.Buffer.from_vec(move out)
 }
 
-fn done(move bytes: Vec<u8>) -> napi.Buffer {
-    bytes.push(0u8)
-    napi.Buffer.from_vec(move bytes)
-}
+/// RGBA pixels, four bytes each, rows top to bottom.
+@derive(napi.Object)
+pub struct Raster { pub width: u32, pub height: u32, pub data: napi.Buffer }
 
-fn raster(move img: image.Image) -> napi.Buffer {
-    let w = img.w
-    let h = img.h
-    let out = img.pixels
-    push_u32(mut out, w)
-    push_u32(mut out, h)
-    done(move out)
+fn raster(move img: image.Image) -> Raster {
+    Raster { width: img.w, height: img.h, data: napi.Buffer.from_vec(img.pixels) }
 }
 
 fn caps_of(max_pixels: u32) -> image.Caps {
@@ -65,31 +52,33 @@ fn format_name(f: image.Format) -> str {
     }
 }
 
-/// What the header of an encoded image says. `status` is 0 or a failure code.
+/// What the header of an encoded image says.
 @derive(napi.Object)
-pub struct Info { pub status: u32, pub format: str, pub width: u32, pub height: u32, pub channels: u32, pub has_alpha: bool, pub limit_width: u32, pub limit_height: u32 }
-
-fn info_failed(e: image.Error) -> Info {
-    match e {
-        image.Error.Malformed => Info { status: 1u32, format: "", width: 0u32, height: 0u32, channels: 0u32, has_alpha: false, limit_width: 0u32, limit_height: 0u32 },
-        image.Error.Unsupported => Info { status: 2u32, format: "", width: 0u32, height: 0u32, channels: 0u32, has_alpha: false, limit_width: 0u32, limit_height: 0u32 },
-        image.Error.PixelLimit { w, h } => Info { status: 3u32, format: "", width: 0u32, height: 0u32, channels: 0u32, has_alpha: false, limit_width: w, limit_height: h },
-    }
-}
+pub struct Info { pub format: str, pub width: u32, pub height: u32, pub channels: u32, pub has_alpha: bool }
 
 /// Reads the header of an encoded image without decoding the pixels.
 @derive(napi.Export)
-pub fn probe(input: napi.Buffer, max_pixels: u32) -> Info {
+pub fn probe(input: napi.Buffer, max_pixels: u32) -> Info fails { ImageError } {
     try {
         let header = image.inspect(input.data.view_of(), caps_of(max_pixels))?
-        Info { status: 0u32, format: format_name(header.format), width: header.w, height: header.h, channels: header.channels.to_u32(), has_alpha: header.has_alpha, limit_width: 0u32, limit_height: 0u32 }
-    } catch { e => info_failed(e) }
+        Info { format: format_name(header.format), width: header.w, height: header.h, channels: header.channels.to_u32(), has_alpha: header.has_alpha }
+    } catch { e => fail refused(e) }
+}
+
+@derive(napi.Async)
+pub fn probe_async(input: napi.Buffer, max_pixels: u32) -> Info fails { ImageError } {
+    probe(input, max_pixels)?
 }
 
 /// Decodes an encoded image to RGBA pixels.
 @derive(napi.Export)
-pub fn decode(input: napi.Buffer, max_pixels: u32) -> napi.Buffer {
-    try { raster(image.decode(input.data.view_of(), caps_of(max_pixels))?) } catch { e => failed(e) }
+pub fn decode(input: napi.Buffer, max_pixels: u32) -> Raster fails { ImageError } {
+    try { raster(image.decode(input.data.view_of(), caps_of(max_pixels))?) } catch { e => fail refused(e) }
+}
+
+@derive(napi.Async)
+pub fn decode_async(input: napi.Buffer, max_pixels: u32) -> Raster fails { ImageError } {
+    decode(input, max_pixels)?
 }
 
 fn filter_of(name: str) -> image.Filter {
@@ -113,9 +102,14 @@ fn scaled(source: image.Image, w: u32, h: u32, filter: str, max_pixels: u32) -> 
 
 /// Resizes RGBA pixels to exactly `out_width` x `out_height`.
 @derive(napi.Export)
-pub fn resize(width: u32, height: u32, move data: napi.Buffer, out_width: u32, out_height: u32, filter: str, max_pixels: u32) -> napi.Buffer {
+pub fn resize(width: u32, height: u32, move data: napi.Buffer, out_width: u32, out_height: u32, filter: str, max_pixels: u32) -> Raster fails { ImageError } {
     let source = image.Image { w: width, h: height, pixels: data.into_vec() }
-    try { raster(scaled(source, out_width, out_height, filter, max_pixels)?) } catch { e => failed(e) }
+    try { raster(scaled(source, out_width, out_height, filter, max_pixels)?) } catch { e => fail refused(e) }
+}
+
+@derive(napi.Async)
+pub fn resize_async(width: u32, height: u32, move data: napi.Buffer, out_width: u32, out_height: u32, filter: str, max_pixels: u32) -> Raster fails { ImageError } {
+    resize(width, height, move data, out_width, out_height, filter, max_pixels)?
 }
 
 fn encoded(move source: image.Image, format: str, quality: u32, subsample: bool, background: i64) -> Vec<u8> fails { image.Error } {
@@ -139,9 +133,14 @@ fn encoded(move source: image.Image, format: str, quality: u32, subsample: bool,
 /// Encodes RGBA pixels. A `background` of 0xRRGGBB composites the image onto
 /// that color first; a negative one leaves the pixels alone.
 @derive(napi.Export)
-pub fn encode(width: u32, height: u32, move data: napi.Buffer, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer {
+pub fn encode(width: u32, height: u32, move data: napi.Buffer, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer fails { ImageError } {
     let source = image.Image { w: width, h: height, pixels: data.into_vec() }
-    try { done(encoded(move source, format, quality, subsample, background)?) } catch { e => failed(e) }
+    try { napi.Buffer.from_vec(encoded(move source, format, quality, subsample, background)?) } catch { e => fail refused(e) }
+}
+
+@derive(napi.Async)
+pub fn encode_async(width: u32, height: u32, move data: napi.Buffer, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer fails { ImageError } {
+    encode(width, height, move data, format, quality, subsample, background)?
 }
 
 fn fitted(have: u32, other_have: u32, other_want: u32) -> u32 {
@@ -165,8 +164,13 @@ fn converted(input: napi.Buffer, max_pixels: u32, out_width: u32, out_height: u3
 /// or `out_height` is derived from the other, keeping the aspect ratio; two
 /// zeros keep the size.
 @derive(napi.Export)
-pub fn convert(input: napi.Buffer, max_pixels: u32, out_width: u32, out_height: u32, filter: str, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer {
-    try { done(converted(input, max_pixels, out_width, out_height, filter, format, quality, subsample, background)?) } catch { e => failed(e) }
+pub fn convert(input: napi.Buffer, max_pixels: u32, out_width: u32, out_height: u32, filter: str, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer fails { ImageError } {
+    try { napi.Buffer.from_vec(converted(input, max_pixels, out_width, out_height, filter, format, quality, subsample, background)?) } catch { e => fail refused(e) }
+}
+
+@derive(napi.Async)
+pub fn convert_async(input: napi.Buffer, max_pixels: u32, out_width: u32, out_height: u32, filter: str, format: str, quality: u32, subsample: bool, background: i64) -> napi.Buffer fails { ImageError } {
+    convert(input, max_pixels, out_width, out_height, filter, format, quality, subsample, background)?
 }
 
 @export("node_api_module_get_api_version_v1")

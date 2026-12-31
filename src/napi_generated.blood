@@ -4,32 +4,57 @@ namespace blood_image.napi_generated
 @c_fn("blood_napi_cb_0_probe")
 fn cb_0_probe(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_probe(env, info) }
 
-@c_fn("blood_napi_cb_1_decode")
-fn cb_1_decode(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_decode(env, info) }
+@c_fn("blood_napi_cb_1_probe_async")
+fn cb_1_probe_async(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Async_for_probe_async(env, info) }
 
-@c_fn("blood_napi_cb_2_resize")
-fn cb_2_resize(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_resize(env, info) }
+@c_fn("blood_napi_cb_2_decode")
+fn cb_2_decode(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_decode(env, info) }
 
-@c_fn("blood_napi_cb_3_encode")
-fn cb_3_encode(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_encode(env, info) }
+@c_fn("blood_napi_cb_3_decode_async")
+fn cb_3_decode_async(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Async_for_decode_async(env, info) }
 
-@c_fn("blood_napi_cb_4_convert")
-fn cb_4_convert(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_convert(env, info) }
+@c_fn("blood_napi_cb_4_resize")
+fn cb_4_resize(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_resize(env, info) }
+
+@c_fn("blood_napi_cb_5_resize_async")
+fn cb_5_resize_async(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Async_for_resize_async(env, info) }
+
+@c_fn("blood_napi_cb_6_encode")
+fn cb_6_encode(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_encode(env, info) }
+
+@c_fn("blood_napi_cb_7_encode_async")
+fn cb_7_encode_async(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Async_for_encode_async(env, info) }
+
+@c_fn("blood_napi_cb_8_convert")
+fn cb_8_convert(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Export_for_convert(env, info) }
+
+@c_fn("blood_napi_cb_9_convert_async")
+fn cb_9_convert_async(env: napi.Env, info: napi.CallbackInfo) -> napi.Value needs { napi.Napi } { blood_image.Async_for_convert_async(env, info) }
 
 pub extern service NapiSymbols {
     @c_symbol("blood_napi_cb_0_probe") fn cb_0_probe() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
-    @c_symbol("blood_napi_cb_1_decode") fn cb_1_decode() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
-    @c_symbol("blood_napi_cb_2_resize") fn cb_2_resize() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
-    @c_symbol("blood_napi_cb_3_encode") fn cb_3_encode() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
-    @c_symbol("blood_napi_cb_4_convert") fn cb_4_convert() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_1_probe_async") fn cb_1_probe_async() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_2_decode") fn cb_2_decode() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_3_decode_async") fn cb_3_decode_async() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_4_resize") fn cb_4_resize() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_5_resize_async") fn cb_5_resize_async() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_6_encode") fn cb_6_encode() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_7_encode_async") fn cb_7_encode_async() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_8_convert") fn cb_8_convert() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
+    @c_symbol("blood_napi_cb_9_convert_async") fn cb_9_convert_async() -> std.ffi.CFn<fn(napi.Env, napi.CallbackInfo) -> napi.Value>;
 }
 
 fn register_all(env: napi.Env, exports: napi.Value) -> () needs { napi.Napi, NapiSymbols } fails { napi.Error } {
     napi.define_function(env, exports, "probe", NapiSymbols.cb_0_probe())?
-    napi.define_function(env, exports, "decode", NapiSymbols.cb_1_decode())?
-    napi.define_function(env, exports, "resize", NapiSymbols.cb_2_resize())?
-    napi.define_function(env, exports, "encode", NapiSymbols.cb_3_encode())?
-    napi.define_function(env, exports, "convert", NapiSymbols.cb_4_convert())?
+    napi.define_function(env, exports, "probe_async", NapiSymbols.cb_1_probe_async())?
+    napi.define_function(env, exports, "decode", NapiSymbols.cb_2_decode())?
+    napi.define_function(env, exports, "decode_async", NapiSymbols.cb_3_decode_async())?
+    napi.define_function(env, exports, "resize", NapiSymbols.cb_4_resize())?
+    napi.define_function(env, exports, "resize_async", NapiSymbols.cb_5_resize_async())?
+    napi.define_function(env, exports, "encode", NapiSymbols.cb_6_encode())?
+    napi.define_function(env, exports, "encode_async", NapiSymbols.cb_7_encode_async())?
+    napi.define_function(env, exports, "convert", NapiSymbols.cb_8_convert())?
+    napi.define_function(env, exports, "convert_async", NapiSymbols.cb_9_convert_async())?
 }
 
 @export("napi_register_module_v1")

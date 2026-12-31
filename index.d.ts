@@ -88,5 +88,20 @@ export declare function resize(image: Image, options: ResizeOptions): DecodedIma
 /** Decodes, optionally resizes, and encodes in one call. */
 export declare function convert(input: Bytes, options?: ConvertOptions): Buffer
 
+/** Like `probe`, on a thread of the libuv pool. Errors reject the promise. */
+export declare function probeAsync(input: Bytes, options?: LimitOptions): Promise<ImageInfo>
+
+/** Like `decode`, on a thread of the libuv pool. Errors reject the promise. */
+export declare function decodeAsync(input: Bytes, options?: LimitOptions): Promise<DecodedImage>
+
+/** Like `encode`, on a thread of the libuv pool. Errors reject the promise. */
+export declare function encodeAsync(image: Image, options?: EncodeOptions): Promise<Buffer>
+
+/** Like `resize`, on a thread of the libuv pool. Errors reject the promise. */
+export declare function resizeAsync(image: Image, options: ResizeOptions): Promise<DecodedImage>
+
+/** Like `convert`, on a thread of the libuv pool. Errors reject the promise. */
+export declare function convertAsync(input: Bytes, options?: ConvertOptions): Promise<Buffer>
+
 export declare const formats: readonly Format[]
 export declare const filters: readonly Filter[]
