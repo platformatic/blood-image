@@ -1,11 +1,11 @@
 'use strict'
 
 // Makes a 400-pixel-wide JPEG thumbnail of a 2000 x 1500 picture with
-// image-blood and with sharp, from a JPEG source and from a PNG source.
+// blood-image and with sharp, from a JPEG source and from a PNG source.
 // Run with `npm run bench` after `npm run build`.
 //
 // The picture is synthetic (smooth gradients with some noise), and sharp is
-// held to one thread, as image-blood runs on the calling thread.
+// held to one thread, as blood-image runs on the calling thread.
 
 const sharp = require('sharp')
 
@@ -48,7 +48,7 @@ async function main () {
   for (const [format, input] of Object.entries(inputs)) {
     console.log(`${format} source, ${input.length} bytes`)
     const contenders = {
-      'image-blood': () => convert(input, { format: 'jpeg', width: 400, quality: 80 }),
+      'blood-image': () => convert(input, { format: 'jpeg', width: 400, quality: 80 }),
       sharp: () => sharp(input).resize({ width: 400 }).jpeg({ quality: 80 }).toBuffer()
     }
     for (const [name, fn] of Object.entries(contenders)) {

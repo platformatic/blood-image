@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-time npm setup for image-blood, and optionally the first release.
+# One-time npm setup for blood-image, and optionally the first release.
 #
 # npm only accepts a trusted publisher for a package that exists, so for each
 # package this publishes a placeholder version and then registers
@@ -9,11 +9,11 @@ set -euo pipefail
 # 2FA code along the way. Steps that are already done are skipped, so the
 # script can be run again after a failure.
 
-REPO="platformatic/image-blood"
+REPO="platformatic/blood-image"
 WORKFLOW_FILE="publish.yml"
 PLACEHOLDER_VERSION="0.0.0-bootstrap.0"
 # The root package and one package per target in package.json `napi.targets`.
-PACKAGES=(image-blood image-blood-linux-x64-gnu image-blood-darwin-arm64)
+PACKAGES=(blood-image blood-image-linux-x64-gnu blood-image-darwin-arm64)
 
 usage() {
   cat <<'USAGE'
@@ -139,5 +139,5 @@ gh run watch "$run_id" --repo "$REPO" --exit-status
 if [ "$dry_run" = true ]; then
   echo "Dry run passed; nothing was published."
 else
-  echo "Released. Check with: npm view image-blood version dist-tags"
+  echo "Released. Check with: npm view blood-image version dist-tags"
 fi

@@ -10,7 +10,7 @@
 //             <w:u32le> <h:u32le> 3    pixel limit, with the refused size
 //
 // A raster payload is RGBA pixels followed by `<w:u32le> <h:u32le>`.
-namespace image_blood
+namespace blood_image
 
 fn push_u32(mut out: Vec<u8>, v: u32) {
     out.push((v & 0xffu32).to_u8())

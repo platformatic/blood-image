@@ -171,11 +171,11 @@ jobs:
           npm install "$RUNNER_TEMP"/tarballs/*.tgz
           node -e "
             const assert = require('node:assert')
-            const { encode, decode } = require('image-blood')
+            const { encode, decode } = require('blood-image')
             const image = { width: 2, height: 1, data: Buffer.from([255, 0, 0, 255, 0, 0, 255, 128]) }
             assert.deepStrictEqual(decode(encode(image)), image)
             // The binary must come from the platform package, not the root one.
-            assert.ok(!require('node:fs').readdirSync('node_modules/image-blood').some((f) => f.endsWith('.node')))
+            assert.ok(!require('node:fs').readdirSync('node_modules/blood-image').some((f) => f.endsWith('.node')))
           "
 
       - name: Push the release commit and tag

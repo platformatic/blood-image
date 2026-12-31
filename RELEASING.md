@@ -1,17 +1,17 @@
-# Releasing image-blood
+# Releasing blood-image
 
 A release publishes three npm packages at the same version:
 
 | Package | Contents |
 | --- | --- |
-| `image-blood` | The JavaScript API and the loader. Depends on the two below as optional dependencies. |
-| `image-blood-linux-x64-gnu` | The binary for Linux x64 (glibc). |
-| `image-blood-darwin-arm64` | The binary for macOS arm64. |
+| `blood-image` | The JavaScript API and the loader. Depends on the two below as optional dependencies. |
+| `blood-image-linux-x64-gnu` | The binary for Linux x64 (glibc). |
+| `blood-image-darwin-arm64` | The binary for macOS arm64. |
 
 ## Cut a release
 
 ```sh
-gh workflow run publish.yml --repo platformatic/image-blood --ref main -f version=patch
+gh workflow run publish.yml --repo platformatic/blood-image --ref main -f version=patch
 ```
 
 `version` is `patch`, `minor`, `major` or an explicit version such as `0.2.0` or `0.2.0-rc.1`. Add `-f prerelease=true` to publish under the npm `next` tag. Add `-f dry_run=true` to run everything except the push, the publish and the GitHub release.
@@ -40,4 +40,4 @@ Steps already done are skipped, so the script is safe to run again. `--dry-run` 
 
 ## Adding a target
 
-Add the triple to `napi.targets` in `package.json` and a row to the `build` matrix in `publish.yml` (and to `ci.yml`), add the new `image-blood-<platform>` package to `PACKAGES` in `scripts/bootstrap-npm.sh`, and run that script again. The clean-project check in `publish.yml` runs on Linux x64 only.
+Add the triple to `napi.targets` in `package.json` and a row to the `build` matrix in `publish.yml` (and to `ci.yml`), add the new `blood-image-<platform>` package to `PACKAGES` in `scripts/bootstrap-npm.sh`, and run that script again. The clean-project check in `publish.yml` runs on Linux x64 only.

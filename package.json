@@ -1,11 +1,11 @@
 {
-  "name": "image-blood",
+  "name": "blood-image",
   "version": "0.0.0",
   "description": "Decode, resize and encode PNG, JPEG, WebP, GIF, BMP, QOI and PPM images in Node.js, powered by Blood's image package",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/platformatic/image-blood.git"
+    "url": "git+https://github.com/platformatic/blood-image.git"
   },
   "keywords": [
     "image",
@@ -37,7 +37,7 @@
     "sharp": "^0.35.6"
   },
   "napi": {
-    "binaryName": "image-blood",
+    "binaryName": "blood-image",
     "targets": [
       "x86_64-unknown-linux-gnu",
       "aarch64-apple-darwin"

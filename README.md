@@ -1,4 +1,4 @@
-# image-blood
+# blood-image
 
 Decode, resize and encode images in Node.js. It wraps [`image`](https://github.com/anomalyco/blood/tree/dev/pkg/image), the image package of the [Blood](https://github.com/anomalyco/blood) language, as a native addon built with [napi-blood](https://github.com/platformatic/napi-blood).
 
@@ -13,7 +13,7 @@ Decode, resize and encode images in Node.js. It wraps [`image`](https://github.c
 ## Install
 
 ```sh
-npm install image-blood
+npm install blood-image
 ```
 
 Prebuilt binaries are provided for Linux x64 (glibc) and macOS arm64. On other platforms, [build from source](#build-from-source).
@@ -22,7 +22,7 @@ Prebuilt binaries are provided for Linux x64 (glibc) and macOS arm64. On other p
 
 ```js
 const { readFileSync, writeFileSync } = require('node:fs')
-const { probe, convert, decode, resize, encode } = require('image-blood')
+const { probe, convert, decode, resize, encode } = require('blood-image')
 
 const photo = readFileSync('photo.png')
 
@@ -132,11 +132,11 @@ npm run build
 npm test
 ```
 
-`blood pkg fetch` downloads the `image` package pinned in `package.lock`. `npm run build` compiles `src/lib.blood` to `image-blood.<platform>.node` and generates `binding.js`, the loader that `index.js` wraps.
+`blood pkg fetch` downloads the `image` package pinned in `package.lock`. `npm run build` compiles `src/lib.blood` to `blood-image.<platform>.node` and generates `binding.js`, the loader that `index.js` wraps.
 
 ## Benchmark
 
-`npm run bench` makes a 400-pixel-wide JPEG thumbnail of a 2000 x 1500 picture, from a JPEG and from a PNG source, with image-blood and with [sharp](https://sharp.pixelplumbing.com) held to one thread. The picture is synthetic, and the two libraries do not do identical work (sharp also handles color profiles and metadata), so treat the result as an indication.
+`npm run bench` makes a 400-pixel-wide JPEG thumbnail of a 2000 x 1500 picture, from a JPEG and from a PNG source, with blood-image and with [sharp](https://sharp.pixelplumbing.com) held to one thread. The picture is synthetic, and the two libraries do not do identical work (sharp also handles color profiles and metadata), so treat the result as an indication.
 
 ## How it works
 
